@@ -21,7 +21,10 @@ function list(type,label){const ul=$('#'+type);ul.replaceChildren();const q=type
  data[type].filter(x=>(x.text+' '+(x.project||'')).toLowerCase().includes(q)).forEach(x=>{const li=el('li','');if(x.done)li.className='done';
   li.append(el('span',label(x)));const box=el('div','');
   if(type==='tasks')box.append(el('button',x.done?'Reabrir':'Hecha',()=>{x.done=!x.done;save()}));
-  box.append(el('button','Editar',()=>{const t=prompt('Editar',x.text);if(t&&t.trim()){x.text=t.trim();save()}}),
+  box.append(el('button','Editar',()=>{const t=prompt('Texto',x.text);if(!t||!t.trim())return;x.text=t.trim();
+   if(type==='tasks'){const p=prompt('Proyecto (vacío si no tiene)',x.project||'');if(p!==null)x.project=p.trim();const d=prompt('Fecha AAAA-MM-DD (vacío si no tiene)',x.date||'');if(d!==null&&/^(\d{4}-\d\d-\d\d)?$/.test(d))x.date=d}
+   if(type==='expenses'){const a=parseFloat((prompt('Importe en €',x.amount)||'').replace(',','.'));if(a>=0)x.amount=a}
+   save()}),
    el('button','Borrar',()=>{if(confirm('¿Borrar «'+x.text+'»?')){data[type]=data[type].filter(y=>y!==x);note('Borrado: '+x.text);save()}}));
   li.append(box);ul.append(li)})}
 const today=()=>new Date().toLocaleDateString('sv');
@@ -34,13 +37,22 @@ function render(){
  $('#total').textContent='Total de este mes: '+month().toFixed(2)+' €';
  $('#activity').replaceChildren(...data.activity.map(a=>el('li',a)))}
 
+function when(t){
+ const days=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+ const re=/(^|\s)(?<!\b(?:la|esta|una|cada) )(pasado mañana|mañana|hoy|el (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo))(?=$|[\s,.])/i,m=t.match(re);
+ if(!m)return{text:t,date:''};
+ const w=m[2].toLowerCase(),d=new Date();
+ let n=w==='hoy'?0:w==='mañana'?1:w==='pasado mañana'?2:(days.indexOf(w.slice(3))-d.getDay()+7)%7||7;
+ d.setDate(d.getDate()+n);
+ return{text:t.replace(re,' ').replace(/\s+/g,' ').replace(/^[\s,]*(que )?/i,'').trim()||t,date:d.toLocaleDateString('sv')}}
 function local(t){let m;
- if(m=t.match(/^(?:tarea|añade (?:la )?tarea|recuérdame(?: que)?)[:,]?\s+(.+)/i)){add('tasks',{text:m[1]});return 'Anotado en tus tareas, señor. La fecha puede ponerla desde Tareas al crearla; no envío avisos.'}
+ if(m=t.match(/^(?:tarea|añade (?:la )?tarea|recuérdame(?: que)?)[:,]?\s+(.+)/i)){const k=when(m[1]);add('tasks',k);return 'Anotado, señor: '+k.text+(k.date?' para el '+k.date:'')+'. No envío avisos.'}
  if(m=t.match(/^recuerda(?: que)?[:,]?\s+(.+)/i)){add('memory',{text:m[1]});return 'Guardado en mi memoria.'}
  if(m=t.match(/^(?:gasto|he gastado)\s+(\d+(?:[.,]\d+)?)\s*(?:€|euros?)?\s*(?:en\s+)?(.*)/i)){add('expenses',{amount:+m[1].replace(',','.'),text:m[2]||'Varios',date:today()});return 'Gasto registrado. Este mes van '+month().toFixed(2)+' €.'}
  if(/pendiente/i.test(t)&&t.length<50){const p=data.tasks.filter(x=>!x.done);return p.length?'Tiene pendiente: '+p.map(x=>x.text).join('; ')+'.':'No hay nada pendiente. Sospechosamente eficiente.'}}
 
-async function api(path,body){const r=await fetch(URLS[cfg.provider]+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+cfg.key,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+async function api(path,body){const c=new AbortController();setTimeout(()=>c.abort(),30000);let r;
+ try{r=await fetch(URLS[cfg.provider]+path,{signal:c.signal,method:body?'POST':'GET',headers:{Authorization:'Bearer '+cfg.key,'Content-Type':'application/json'},body:body&&JSON.stringify(body)})}catch{throw Error('No hay conexión con el servicio o ha tardado demasiado.')}
  if(!r.ok)throw Error(r.status===401?'La clave no es válida.':r.status===429?'Límite del servicio alcanzado. Espere un poco.':'El servicio respondió con error '+r.status+'.');return r.json()}
 
 async function think(){
@@ -61,24 +73,26 @@ async function handle(t){t=t.trim();if(!t)return;bubble(t,true);data.chat.push({
 
 function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  const fallback=()=>{state('idle');bubble('La voz no está disponible aquí. Use el micrófono del teclado.');$('#text').focus()};
- if(!R)return fallback();speechSynthesis?.cancel();const r=new R();r.lang='es-ES';state('listening');
- r.onresult=e=>handle(e.results[0][0].transcript);r.onerror=fallback;r.onend=()=>{if(document.body.dataset.s==='listening')state('idle')};r.start()}
+ if(!R)return fallback();window.speechSynthesis?.cancel();const r=new R();r.lang='es-ES';state('listening');
+ r.onresult=e=>handle(e.results[0][0].transcript);r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')state('idle');else fallback()};r.onend=()=>{if(document.body.dataset.s==='listening')state('idle')};try{r.start()}catch{fallback()}}
+function prime(){if(cfg.speak&&window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(''))}
 
 function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)));$('#model').value=cfg.model}
 (async()=>{
- try{db=await open();data={...data,...await get('data')};cfg={...cfg,...await get('cfg')}}catch(e){bubble('No puedo abrir el almacenamiento. No use modo privado.');return}
+ try{db=await open();data={...data,...await get('data')};cfg={...cfg,...await get('cfg')};cfg.keys=cfg.keys||{[cfg.provider]:cfg.key}}catch(e){bubble('No puedo abrir el almacenamiento. No use modo privado.');return}
  navigator.storage?.persist?.();
  data.chat.forEach(c=>bubble(c.content,c.role==='user'));
  $('#provider').value=cfg.provider;$('#key').value=cfg.key;$('#speak').checked=cfg.speak;models(cfg.model?[cfg.model]:[]);
- $('#core').onclick=listen;$('#filter').oninput=render;
- $('#cmd').onsubmit=e=>{e.preventDefault();const t=$('#text').value;$('#text').value='';handle(t)};
+ $('#clear').onclick=()=>{if(confirm('¿Borrar la conversación? Tus tareas y memoria se conservan.')){data.chat=[];$('#log').replaceChildren();save()}};
+ $('#core').onclick=()=>{prime();listen()};$('#filter').oninput=render;
+ $('#cmd').onsubmit=e=>{e.preventDefault();prime();const t=$('#text').value;$('#text').value='';handle(t)};
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#v-'+b.dataset.v).classList.add('on')});
  document.querySelectorAll('[data-add]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));if(f.dataset.add==='expenses'){v.amount=+v.amount;v.date=today()}add(f.dataset.add,v);f.reset();save()});
- $('#provider').onchange=e=>{cfg={...cfg,provider:e.target.value,key:'',model:''};$('#key').value='';models([]);save()};
+ $('#provider').onchange=e=>{cfg={...cfg,provider:e.target.value,key:cfg.keys[e.target.value]||'',model:''};$('#key').value=cfg.key;models([]);save()};
  $('#model').onchange=e=>{cfg.model=e.target.value;save()};$('#speak').onchange=e=>{cfg.speak=e.target.checked;save()};
- $('#connect').onclick=async()=>{cfg.key=$('#key').value.trim();try{const ids=(await api('/models')).data.map(x=>x.id.replace('models/','')).filter(i=>!/whisper|tts|guard|embed|image|audio|veo|imagen/i.test(i)).sort();cfg.model=ids.includes(cfg.model)?cfg.model:ids[0];models(ids);await save();alert('Conectado. Elija un modelo de chat de la lista.')}catch(e){alert(e.message)}};
+ $('#connect').onclick=async()=>{cfg.key=$('#key').value.trim();cfg.keys[cfg.provider]=cfg.key;try{const ids=(await api('/models')).data.map(x=>x.id.replace('models/','')).filter(i=>!/whisper|tts|guard|embed|image|audio|veo|imagen/i.test(i)).sort();cfg.model=ids.includes(cfg.model)?cfg.model:ids[0];models(ids);await save();alert('Conectado. Elija un modelo de chat de la lista.')}catch(e){alert(e.message)}};
  $('#export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'jarvis',version:1,data})],{type:'application/json'}));a.download='jarvis-copia-'+today()+'.json';a.click()};
- $('#import').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!=='jarvis'||!['tasks','memory','expenses','activity','chat'].every(k=>Array.isArray(j.data?.[k])))throw 0;
+ $('#import').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!=='jarvis'||!['tasks','memory','expenses','activity','chat'].every(k=>Array.isArray(j.data?.[k]))||!['tasks','memory','expenses'].every(k=>j.data[k].every(x=>x&&typeof x.text==='string'))||!j.data.expenses.every(x=>Number.isFinite(x.amount)&&typeof x.date==='string'))throw 0;
   if(confirm('Se sustituirán los datos actuales. ¿Continuar?')){data=j.data;await save();location.reload()}}catch{alert('Ese archivo no es una copia válida.')}e.target.value=''};
  state('idle');render();
  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
