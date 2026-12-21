@@ -24,3 +24,6 @@ No hay sincronización entre dispositivos; pasa la copia a mano.
 
 ÓRDENES SIN CLAVE
 tarea llamar al banco / recuerda que prefiero entrenar por la tarde / gasto 12 en comida / busca sintetizadores / qué tengo pendiente
+
+AVISOS
+En una tarea con fecha pulsa "Avisar" y añádela a tu calendario: el aviso (9:00 de ese día) lo da el calendario, no JARVIS. Si cambias o completas la tarea, actualiza el evento a mano.

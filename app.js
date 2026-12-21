@@ -21,6 +21,7 @@ function list(type,label){const ul=$('#'+type);ul.replaceChildren();const q=type
  data[type].filter(x=>(x.text+' '+(x.project||'')).toLowerCase().includes(q)).forEach(x=>{const li=el('li','');if(x.done)li.className='done';
   li.append(el('span',label(x)));const box=el('div','');
   if(type==='tasks')box.append(el('button',x.done?'Reabrir':'Hecha',()=>{x.done=!x.done;save()}));
+  if(type==='tasks'&&x.date)box.append(el('button','Avisar',()=>calendar(x)));
   box.append(el('button','Editar',()=>{const t=prompt('Texto',x.text);if(!t||!t.trim())return;x.text=t.trim();
    if(type==='tasks'){const p=prompt('Proyecto (vacío si no tiene)',x.project||'');if(p!==null)x.project=p.trim();const d=prompt('Fecha AAAA-MM-DD (vacío si no tiene)',x.date||'');if(d!==null&&/^(\d{4}-\d\d-\d\d)?$/.test(d))x.date=d}
    if(type==='expenses'){const a=parseFloat((prompt('Importe en €',x.amount)||'').replace(',','.'));if(a>=0)x.amount=a}
@@ -45,6 +46,10 @@ function when(t){
  let n=w==='hoy'?0:w==='mañana'?1:w==='pasado mañana'?2:(days.indexOf(w.slice(3))-d.getDay()+7)%7||7;
  d.setDate(d.getDate()+n);
  return{text:t.replace(re,' ').replace(/\s+/g,' ').replace(/^[\s,]*(que )?/i,'').trim()||t,date:d.toLocaleDateString('sv')}}
+function calendar(x){
+ const esc=v=>v.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,' ');
+ const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//jarvis//ES','BEGIN:VEVENT','UID:'+x.id+'@jarvis','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART;VALUE=DATE:'+x.date.replace(/-/g,''),'SUMMARY:'+esc(x.text),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(x.text),'TRIGGER:PT9H','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const a=el('a','');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='tarea.ics';a.click()}
 function local(t){let m;
  if(m=t.match(/^(?:tarea|añade (?:la )?tarea|recuérdame(?: que)?)[:,]?\s+(.+)/i)){const k=when(m[1]);add('tasks',k);return 'Anotado, señor: '+k.text+(k.date?' para el '+k.date:'')+'. No envío avisos.'}
  if(m=t.match(/^recuerda(?: que)?[:,]?\s+(.+)/i)){add('memory',{text:m[1]});return 'Guardado en mi memoria.'}
