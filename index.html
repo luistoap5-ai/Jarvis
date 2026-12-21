@@ -1,0 +1,24 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>JARVIS</title><meta name="theme-color" content="#040b14">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><b>J.A.R.V.I.S.</b><span id="state">En espera</span></header>
+<main>
+<section id="v-mando" class="on"><button id="core" aria-label="Hablar con Jarvis"><i></i><i></i><i></i></button>
+<p id="summary"></p><div id="log" aria-live="polite"></div></section>
+<section id="v-tareas"><form data-add="tasks"><input name="text" placeholder="Nueva tarea" required><input name="project" placeholder="Proyecto (opcional)"><input name="date" type="date" aria-label="Fecha"><button>Añadir</button></form><input id="filter" placeholder="Buscar tarea o proyecto"><ul id="tasks"></ul></section>
+<section id="v-memoria"><form data-add="memory"><input name="text" placeholder="Algo que deba recordar" required><button>Guardar</button></form><ul id="memory"></ul></section>
+<section id="v-gastos"><form data-add="expenses"><input name="amount" type="number" step="0.01" min="0" placeholder="Importe en €" required><input name="text" placeholder="Concepto" required><button>Apuntar</button></form><p id="total"></p><ul id="expenses"></ul></section>
+<section id="v-ajustes">
+<h2>Inteligencia</h2><label>Servicio<select id="provider"><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select></label>
+<label>Tu clave (solo se guarda en este dispositivo)<input id="key" type="password" autocomplete="off"></label>
+<button id="connect">Guardar clave y cargar modelos</button><label>Modelo<select id="model"></select></label>
+<label class="row"><input id="speak" type="checkbox"> Responder en voz alta</label>
+<h2>Copia de seguridad</h2><button id="export">Exportar copia</button><label>Restaurar copia<input id="import" type="file" accept=".json,application/json"></label>
+<h2>Actividad</h2><ul id="activity"></ul></section>
+</main>
+<form id="cmd"><input id="text" placeholder="Escribe una orden o pregunta" autocomplete="off"><button>Enviar</button></form>
+<nav><button data-v="mando" class="on">Mando</button><button data-v="tareas">Tareas</button><button data-v="memoria">Memoria</button><button data-v="gastos">Gastos</button><button data-v="ajustes">Ajustes</button></nav>
+<script src="app.js"></script></body></html>

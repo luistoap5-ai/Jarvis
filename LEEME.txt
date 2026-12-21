@@ -1,0 +1,26 @@
+PUBLICAR (gratis)
+1. Descomprime el ZIP.
+2. En github.com: New repository > nombre "jarvis" > Public > Create.
+3. Pulsa "uploading an existing file", arrastra TODOS los archivos (no la carpeta) y pulsa "Commit changes".
+4. Settings > Pages > Source: "Deploy from a branch" > main, /(root) > Save.
+5. Espera unos minutos y abre https://TU-USUARIO.github.io/jarvis/
+
+INSTALAR EN IPHONE
+Abre esa dirección en Safari > Compartir > Añadir a pantalla de inicio.
+Usa siempre el icono: Safari y la app instalada pueden guardar datos separados.
+
+ACTIVAR LA INTELIGENCIA
+1. Crea una clave en console.groq.com (API Keys). O en aistudio.google.com para Gemini.
+2. En JARVIS: Ajustes > elige servicio > pega la clave > "Guardar clave y cargar modelos" > elige un modelo de chat.
+Nunca subas la clave a GitHub ni la compartas. Queda guardada sin cifrar en tu dispositivo.
+Al conversar se envían al servicio tu mensaje, memoria, tareas y gastos recientes: no guardes contraseñas.
+Los planes gratuitos tienen límites y condiciones que cambian. Las de Gemini para Europa pueden exigir plan de pago: revísalas.
+
+COPIAS
+Ajustes > Exportar copia (guárdala en Archivos). La clave no se incluye.
+Para recuperar: Ajustes > Restaurar copia.
+Borrar datos de Safari o eliminar la app puede borrar todo: exporta antes.
+No hay sincronización entre dispositivos; pasa la copia a mano.
+
+ÓRDENES SIN CLAVE
+tarea llamar al banco / recuerda que prefiero entrenar por la tarde / gasto 12 en comida / busca sintetizadores / qué tengo pendiente
