@@ -35,6 +35,8 @@ function render(){
  list('memory',x=>x.text);list('expenses',x=>x.amount.toFixed(2)+' € · '+x.text+' · '+x.date);
  const p=data.tasks.filter(t=>!t.done),late=p.filter(t=>t.date&&t.date<=today()).length;
  $('#summary').textContent=p.length+' tareas pendientes'+(late?', '+late+' para hoy o atrasadas':'')+'. Gastado este mes: '+month().toFixed(2)+' €';
+ $('#hPend').textContent=p.length;$('#hMem').textContent=data.memory.length;$('#hSpent').textContent=Math.round(month())+' €';
+ $('#next').replaceChildren(...[...p].sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')).slice(0,4).map(t=>{const li=el('li','');li.append(el('span',t.text),el('small',t.date||'sin fecha'));return li}));
  $('#total').textContent='Total de este mes: '+month().toFixed(2)+' €';
  $('#activity').replaceChildren(...data.activity.map(a=>el('li',a)))}
 
@@ -86,7 +88,7 @@ function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)))
 (async()=>{
  try{db=await open();data={...data,...await get('data')};cfg={...cfg,...await get('cfg')};cfg.keys=cfg.keys||{[cfg.provider]:cfg.key}}catch(e){bubble('No puedo abrir el almacenamiento. No use modo privado.');return}
  navigator.storage?.persist?.();
- data.chat.forEach(c=>bubble(c.content,c.role==='user'));
+ data.chat.forEach(c=>bubble(c.content,c.role==='user'));$('main').scrollTop=0;
  $('#provider').value=cfg.provider;$('#key').value=cfg.key;$('#speak').checked=cfg.speak;models(cfg.model?[cfg.model]:[]);
  $('#clear').onclick=()=>{if(confirm('¿Borrar la conversación? Tus tareas y memoria se conservan.')){data.chat=[];$('#log').replaceChildren();save()}};
  $('#core').onclick=()=>{prime();listen()};$('#filter').oninput=render;
@@ -99,6 +101,10 @@ function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)))
  $('#export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'jarvis',version:1,data})],{type:'application/json'}));a.download='jarvis-copia-'+today()+'.json';a.click()};
  $('#import').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!=='jarvis'||!['tasks','memory','expenses','activity','chat'].every(k=>Array.isArray(j.data?.[k]))||!['tasks','memory','expenses'].every(k=>j.data[k].every(x=>x&&typeof x.text==='string'))||!j.data.expenses.every(x=>Number.isFinite(x.amount)&&typeof x.date==='string'))throw 0;
   if(confirm('Se sustituirán los datos actuales. ¿Continuar?')){data=j.data;await save();location.reload()}}catch{alert('Ese archivo no es una copia válida.')}e.target.value=''};
+ const tick=()=>{const d=new Date();$('#clock').textContent=d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});$('#day').textContent=d.toLocaleDateString('es',{weekday:'short',day:'numeric',month:'short'})};tick();setInterval(tick,10000);
+ document.querySelectorAll('#quick button').forEach(q=>q.onclick=()=>{if(q.dataset.q){prime();handle(q.dataset.q)}else{$('#text').value=q.dataset.f;$('#text').focus()}});
+ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();$('#text').focus()}if(e.key==='Escape'){window.speechSynthesis?.cancel();state('idle')}});
+ $('#text').placeholder='Escribe una orden o pregunta  (Ctrl + K)';
  state('idle');render();
  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 })();

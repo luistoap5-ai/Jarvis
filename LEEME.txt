@@ -27,3 +27,6 @@ tarea llamar al banco / recuerda que prefiero entrenar por la tarde / gasto 12 e
 
 AVISOS
 En una tarea con fecha pulsa "Avisar" y añádela a tu calendario: el aviso (9:00 de ese día) lo da el calendario, no JARVIS. Si cambias o completas la tarea, actualiza el evento a mano.
+
+EN PC
+Abre tu dirección en Chrome o Edge y usa el icono "Instalar" de la barra de direcciones. Ctrl+K: escribir. Esc: callar. La voz necesita internet y permiso de micrófono; el navegador puede enviar el audio a su proveedor. PC y móvil no se sincronizan: pasa la copia de uno a otro.
