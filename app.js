@@ -93,7 +93,10 @@ function local(t){let m;
 
 async function api(path,body){const c=new AbortController();setTimeout(()=>c.abort(),30000);let r;
  try{r=await fetch(URLS[cfg.provider]+path,{signal:c.signal,method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(cfg.provider==='anthropic'?{'x-api-key':cfg.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}:{Authorization:'Bearer '+cfg.key})},body:body&&JSON.stringify(body)})}catch{throw Error('No hay conexión con el servicio o ha tardado demasiado.')}
- if(!r.ok)throw Error(r.status===401?'La clave no es válida.':r.status===429?'Límite del servicio alcanzado. Espere un poco.':'El servicio respondió con error '+r.status+'.');return r.json()}
+ if(!r.ok){let d='';try{const j=await r.json();d=(j.error||j[0]?.error)?.message||''}catch{}
+  const why={400:'Petición rechazada (revise la clave, el modelo o el saldo).',401:'La clave no es válida o es de otro servicio.',403:'Su cuenta no tiene permiso.',404:'Ese modelo no está disponible: elija otro.',429:'Sin saldo o límite de uso alcanzado.'}[r.status]||'El servicio ha fallado.';
+  throw Error(why+' (error '+r.status+(d?': '+d.slice(0,200):'')+')')}
+ return r.json()}
 
 async function think(){
  const system='Eres JARVIS, asistente personal: elegante, preciso, con humor seco. Responde breve y en español. No tienes acceso a internet ni puedes afirmar que has hecho algo. Para proponer guardar algo, añade al final una línea por acción: [[TAREA: texto]] o [[MEMORIA: texto]]. El usuario la confirmará. Fecha: '+today()+
@@ -106,20 +109,41 @@ async function think(){
  const p=say(raw.replace(/\[\[.*?\]\]/g,'').trim()||'Propongo lo siguiente.');
  for(const [,kind,text] of acts){const b=el('button','Guardar '+kind.toLowerCase()+': '+text,()=>{add(kind==='TAREA'?'tasks':'memory',{text});b.disabled=true;save()});p.append(document.createElement('br'),b)}}
 
+const SITES={youtube:['https://www.youtube.com','https://www.youtube.com/results?search_query='],google:['https://www.google.com','https://www.google.com/search?q='],spotify:['https://open.spotify.com','https://open.spotify.com/search/'],gmail:['https://mail.google.com'],correo:['https://outlook.live.com/mail/'],outlook:['https://outlook.live.com/mail/'],whatsapp:['https://web.whatsapp.com'],calendario:['https://calendar.google.com'],github:['https://github.com'],twitch:['https://www.twitch.tv'],soundcloud:['https://soundcloud.com','https://soundcloud.com/search?q=']};
+function web(url,name){const w=window.open(url,'_blank');if(w){w.opener=null;say('Abriendo '+name+', señor.')}else{const a=el('a','Abrir '+name);a.href=url;a.target='_blank';a.rel='noopener';say('Edge ha bloqueado la pestaña. Permita las ventanas emergentes para esta página o pulse el enlace.').append(document.createElement('br'),a)}}
+function command(t){t=t.toLowerCase().replace(/^[¿¡\s]+|[?!.\s]+$/g,'').replace(/^(?:oye\s+)?jarvis[,:.]?\s*/,'');let m;
+ if(m=t.match(/^(?:busca|pon|reproduce)\s+(.+?)\s+en\s+(youtube|google|spotify|soundcloud)$/)){web(SITES[m[2]][1]+encodeURIComponent(m[1]),m[2]);return true}
+ if(m=t.match(/^(?:abre|abrir|ve a|muestra|enséñame)\s+(?:el |la |los |las |mi |mis )?(.+)$/)){const n=m[1],view=document.querySelector('nav button[data-v="'+({inicio:'mando','centro de mando':'mando',recuerdos:'memoria',proyecto:'proyectos'}[n]||n)+'"]');
+  if(view){view.click();say('Mostrando '+n+'.');return true}
+  if(SITES[n]){web(SITES[n][0],n);return true}
+  if(/^[\w-]+(\.[\w-]+)+$/.test(n)){web('https://'+n,n);return true}}
+ if(m=t.match(/^(?:pon |crea |inicia )?(?:un )?temporizador (?:de )?(\d+) minutos?$/)){setTimeout(()=>say('Señor, han pasado '+m[1]+' minutos.'),m[1]*60000);say('Temporizador en marcha. Deje la pestaña abierta.');return true}
+ return false}
+let wake=false,rec=null;
+function watch(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!wake||rec||!R)return;
+ rec=new R();rec.lang='es-ES';rec.continuous=true;
+ rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript,i=t.toLowerCase().indexOf('jarvis');if(i<0||window.speechSynthesis?.speaking)return;const order=t.slice(i+6).replace(/^[,.\s]+/,'');if(order)handle(order);else say('¿Señor?')};
+ rec.onerror=e=>{if(['not-allowed','audio-capture','service-not-allowed'].includes(e.error)){wake=false;bubble('No tengo acceso al micrófono.');$('#wake').textContent='Activar «Jarvis»'}};
+ rec.onend=()=>{rec=null;if(wake)setTimeout(watch,500)};
+ try{rec.start()}catch{rec=null}}
 async function handle(t){t=t.trim();if(!t)return;bubble(t,true);data.chat.push({role:'user',content:t});
- const m=t.replace(/^(?:oye\s+)?jarvis[,:]?\s*/i,'').replace(/[.\s]+$/,'').match(/^busca(?:r|me)?\s+(.+)/i);
+ if(command(t)){}
+ else{const m=t.replace(/^(?:oye\s+)?jarvis[,:]?\s*/i,'').replace(/[.\s]+$/,'').match(/^busca(?:r|me)?\s+(.+)/i);
  if(m){const a=el('a','Abrir búsqueda de «'+m[1]+'»');a.href='https://duckduckgo.com/?q='+encodeURIComponent(m[1]);a.target='_blank';a.rel='noopener';say('He preparado la búsqueda.').append(document.createElement('br'),a)}
  else{const r=local(t);if(r)say(r);
   else if(!cfg.key||!cfg.model)say('Esa orden necesita una IA conectada (Ajustes). Diga «ayuda» para ver lo que hago sin ella.');
   else{state('thinking');try{await think()}catch(e){say('No he podido responder. '+e.message)}}}
+ }
  data.chat=data.chat.slice(-30);await save()}
 
-function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+function listen(){if(wake)return bubble('Ya le escucho: empiece con «Jarvis».');const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  const fallback=()=>{state('idle');bubble('La voz no está disponible aquí. Use el micrófono del teclado.');$('#text').focus()};
  if(!R)return fallback();talk++;window.speechSynthesis?.cancel();const r=new R();r.lang='es-ES';state('listening');
  r.onresult=e=>handle(e.results[0][0].transcript);r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')state('idle');else fallback()};r.onend=()=>{if(document.body.dataset.s==='listening')state('idle')};try{r.start()}catch{fallback()}}
 function prime(){const y=window.speechSynthesis;if(cfg.speak&&y&&!y.speaking)y.speak(new SpeechSynthesisUtterance(' '))}
 
+async function test(){const m=[{role:'user',content:'Responde solo: OK'}];
+ try{await api(cfg.provider==='anthropic'?'/messages':'/chat/completions',{model:cfg.model,messages:m,...(cfg.provider==='anthropic'?{max_tokens:20}:{})});alert('Conexión correcta con '+cfg.model)}catch(e){alert('El modelo '+cfg.model+' no responde. '+e.message)}}
 function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)));$('#model').value=cfg.model}
 (async()=>{
  try{db=await open();data={...data,...await get('data')};cfg={...cfg,...await get('cfg')};cfg.keys=cfg.keys||{[cfg.provider]:cfg.key}}catch(e){bubble('No puedo abrir el almacenamiento. No use modo privado.');return}
@@ -132,8 +156,9 @@ function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)))
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#v-'+b.dataset.v).classList.add('on')});
  document.querySelectorAll('[data-add]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));if(f.dataset.add==='expenses'){v.amount=+v.amount;v.date=today()}add(f.dataset.add,v);f.reset();save()});
  $('#provider').onchange=e=>{cfg={...cfg,provider:e.target.value,key:cfg.keys[e.target.value]||'',model:''};$('#key').value=cfg.key;models([]);save()};
- $('#model').onchange=e=>{cfg.model=e.target.value;save()};$('#speak').onchange=e=>{cfg.speak=e.target.checked;save()};
- $('#connect').onclick=async()=>{cfg.key=$('#key').value.trim();cfg.keys[cfg.provider]=cfg.key;try{const ids=(await api('/models')).data.map(x=>x.id.replace('models/','')).filter(i=>!/whisper|tts|guard|embed|image|audio|veo|imagen|dall|moderation|realtime|transcribe|sora|search|davinci|babbage|instruct|codex/i.test(i)).sort();cfg.model=ids.includes(cfg.model)?cfg.model:ids[0];models(ids);await save();alert('Conectado. Elija un modelo de chat de la lista.')}catch(e){alert(e.message)}};
+ $('#model').onchange=e=>{cfg.model=e.target.value;save();test()};$('#speak').onchange=e=>{cfg.speak=e.target.checked;save()};
+ $('#connect').onclick=async()=>{cfg.key=$('#key').value.trim();cfg.keys[cfg.provider]=cfg.key;try{const ids=(await api('/models')).data.map(x=>x.id.replace('models/','')).filter(i=>!/aqa|allam|orpheus|compound|whisper|tts|guard|embed|image|audio|veo|imagen|dall|moderation|realtime|transcribe|sora|search|davinci|babbage|instruct|codex/i.test(i));const good={anthropic:/sonnet/,openai:/^gpt-[\d.]+$/,groq:/llama.*(versatile|instant)|gpt-oss/,gemini:/^gemini-[\d.]+-flash$|flash-latest/}[cfg.provider];if(!ids.length)throw Error('El servicio no ofrece modelos de conversación.');
+  const best=ids.filter(i=>good.test(i));cfg.model=ids.includes(cfg.model)?cfg.model:(cfg.provider==='anthropic'?best[0]:best.at(-1))||ids[0];if(cfg.provider!=='anthropic'){ids.sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));const b2=ids.filter(i=>good.test(i));cfg.model=b2.at(-1)||cfg.model}models(ids);await save();await test()}catch(e){alert(e.message)}};
  $('#export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'jarvis',version:1,data})],{type:'application/json'}));a.download='jarvis-copia-'+today()+'.json';a.click()};
  $('#import').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!=='jarvis'||!['tasks','memory','expenses','activity','chat'].every(k=>Array.isArray(j.data?.[k]))||!['tasks','memory','expenses'].every(k=>j.data[k].every(x=>x&&typeof x.text==='string'))||!j.data.expenses.every(x=>Number.isFinite(x.amount)&&typeof x.date==='string'))throw 0;
   if(confirm('Se sustituirán los datos actuales. ¿Continuar?')){data={...j.data,projects:(Array.isArray(j.data.projects)?j.data.projects:[]).filter(p=>p&&typeof p.name==='string')};await save();location.reload()}}catch{alert('Ese archivo no es una copia válida.')}e.target.value=''};
@@ -145,6 +170,7 @@ function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)))
  $('#voice').onchange=e=>{cfg.voice=e.target.value;save();voice('A su servicio, señor. Todos los sistemas en línea.')};
  $('#newp').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));Object.assign(project(v.name),v);e.target.reset();save()};
  $('#rate').value=cfg.rate||1;$('#rate').onchange=e=>{cfg.rate=+e.target.value;save()};$('#test').onclick=()=>voice('A su servicio, señor. He revisado sus proyectos. ¿Por cuál empezamos?');
+ $('#wake').onclick=()=>{if(!(window.SpeechRecognition||window.webkitSpeechRecognition))return bubble('Este navegador no permite escuchar. Use Edge.');wake=!wake;$('#wake').textContent=wake?'Desactivar «Jarvis»':'Activar «Jarvis»';if(wake){prime();watch()}else rec?.stop()};
  state('idle');render();
  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 })();
