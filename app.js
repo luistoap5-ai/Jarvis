@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const URLS={openai:'https://api.openai.com/v1',anthropic:'https://api.anthropic.com/v1',groq:'https://api.groq.com/openai/v1',gemini:'https://generativelanguage.googleapis.com/v1beta/openai'};
-let db,data={tasks:[],memory:[],expenses:[],activity:[],chat:[]};
+let db,data={projects:[],tasks:[],memory:[],expenses:[],activity:[],chat:[]};
 let cfg={provider:'groq',key:'',model:'',speak:true};
 
 const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('jarvis',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -37,8 +37,8 @@ function render(){
  list('tasks',x=>x.text+(x.project?' ['+x.project+']':'')+(x.date?' · '+x.date:''));
  list('memory',x=>x.text);list('expenses',x=>x.amount.toFixed(2)+' € · '+x.text+' · '+x.date);
  const p=data.tasks.filter(t=>!t.done),late=p.filter(t=>t.date&&t.date<=today()).length;
- $('#summary').textContent=p.length+' tareas pendientes'+(late?', '+late+' para hoy o atrasadas':'')+'. Gastado este mes: '+month().toFixed(2)+' €';
- $('#hPend').textContent=p.length;$('#hMem').textContent=data.memory.length;$('#hSpent').textContent=Math.round(month())+' €';
+ $('#summary').textContent=p.length+' tareas pendientes'+(late?', '+late+' para hoy o atrasadas':'')+'.';
+ $('#hPend').textContent=p.length;$('#hMem').textContent=data.memory.length;panels();
  $('#next').replaceChildren(...[...p].sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')).slice(0,4).map(t=>{const li=el('li','');li.append(el('span',t.text),el('small',t.date||'sin fecha'));return li}));
  $('#total').textContent='Total de este mes: '+month().toFixed(2)+' €';
  $('#activity').replaceChildren(...data.activity.map(a=>el('li',a)))}
@@ -55,7 +55,26 @@ function calendar(x){
  const esc=v=>v.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,' ');
  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//jarvis//ES','BEGIN:VEVENT','UID:'+x.id+'@jarvis','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART;VALUE=DATE:'+x.date.replace(/-/g,''),'SUMMARY:'+esc(x.text),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(x.text),'TRIGGER:PT9H','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
  const a=el('a','');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='tarea.ics';a.click()}
-function local(t){let m;t=t.replace(/^[¿¡\s]+|[?!.\s]+$/g,'').replace(/^(?:oye\s+)?jarvis[,:]?\s*/i,'').replace(/^(?:apunta|añade|anota)\s+(?:un\s+)?gasto(?:\s+de)?/i,'gasto').replace(/^(?:apunta|anota|añade)\s+(?:una\s+)?tarea/i,'tarea');
+const key=n=>n.trim().toLowerCase();
+function project(name,extra={}){let p=data.projects.find(x=>key(x.name)===key(name));if(!p){p={name:name.trim(),goal:'',date:'',...extra};data.projects.push(p);note('Proyecto creado: '+p.name)}return p}
+function panels(){
+ data.tasks.forEach(t=>{if(t.project&&t.project.trim())project(t.project)});
+ const stat=p=>{const all=data.tasks.filter(t=>t.project&&key(t.project)===key(p.name)),done=all.filter(t=>t.done).length;return{open:all.filter(t=>!t.done),n:all.length,pct:all.length?Math.round(done/all.length*100):0}};
+ const bar=v=>{const b=el('progress','');b.max=100;b.value=v;return b};
+ $('#cards').replaceChildren(...data.projects.map(p=>{const x=stat(p),c=el('div','');c.className='pn';
+  c.append(el('h3',p.name+' / '+x.pct+'%'),el('p',(p.goal||'Sin objetivo definido')+(p.date?' · límite '+p.date:'')),bar(x.pct));
+  const ul=el('ul','');x.open.forEach(t=>{const li=el('li','');li.append(el('span',t.text),el('button','Hecha',()=>{t.done=true;note('Completada: '+t.text);save()}));ul.append(li)});
+  const f=el('form',''),inp=el('input','');inp.placeholder='Siguiente paso';inp.required=true;f.append(inp,el('button','Añadir paso'));
+  f.onsubmit=e=>{e.preventDefault();add('tasks',{text:inp.value,project:p.name});save()};
+  c.append(ul,f,el('button','Eliminar proyecto',()=>{if(confirm('¿Eliminar «'+p.name+'»? Sus tareas se conservan sin proyecto.')){data.tasks.forEach(t=>{if(t.project&&key(t.project)===key(p.name))t.project=''});data.projects=data.projects.filter(y=>y!==p);save()}}));return c}));
+ if(!data.projects.length)$('#cards').append(el('p','Cree su primer proyecto y añada el siguiente paso.'));
+ $('#proj').replaceChildren(...data.projects.slice(0,6).map(p=>{const li=el('li',''),x=stat(p);li.append(el('span',p.name),bar(x.pct));return li}));
+ const d=data.tasks.filter(t=>t.done).length,pct=data.tasks.length?Math.round(d/data.tasks.length*100):0;
+ $('#gauge').style.setProperty('--p',pct);$('#gauge').textContent=pct+'%';$('#hProj').textContent=data.projects.length;
+ $('#ops').replaceChildren(...data.activity.slice(0,4).map(a=>el('li',a.split(' · ').slice(1).join(' · '))))}
+function local(t){let m;
+ if(m=t.match(/^(?:(?:crea|nuevo)\s+)?(?:un\s+)?proyecto[:,]?\s+(.+?)[.\s]*$/i)){project(m[1]);return 'Proyecto «'+m[1]+'» abierto. ¿Cuál es el primer paso?'}
+ if(m=t.match(/^tarea\s+(.+?)\s+en (?:el )?proyecto\s+(.+?)[.\s]*$/i)){const p=project(m[2]);add('tasks',{...when(m[1]),project:p.name});return 'Añadido a «'+p.name+'».'}t=t.replace(/^[¿¡\s]+|[?!.\s]+$/g,'').replace(/^(?:oye\s+)?jarvis[,:]?\s*/i,'').replace(/^(?:apunta|añade|anota)\s+(?:un\s+)?gasto(?:\s+de)?/i,'gasto').replace(/^(?:apunta|anota|añade)\s+(?:una\s+)?tarea/i,'tarea');
  if(/^(hola|buenas|buenos días|buenas tardes|buenas noches)/i.test(t))return 'A su servicio, señor. Diga «ayuda» para ver lo que puedo hacer sin conexión a una IA.';
  if(/^(qué )?hora( es)?$/i.test(t))return 'Son las '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})+'.';
  if(/^(qué )?(día|fecha)( es)?( hoy)?$/i.test(t))return 'Hoy es '+new Date().toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})+'.';
@@ -72,7 +91,7 @@ async function api(path,body){const c=new AbortController();setTimeout(()=>c.abo
 
 async function think(){
  const system='Eres JARVIS, asistente personal: elegante, preciso, con humor seco. Responde breve y en español. No tienes acceso a internet ni puedes afirmar que has hecho algo. Para proponer guardar algo, añade al final una línea por acción: [[TAREA: texto]] o [[MEMORIA: texto]]. El usuario la confirmará. Fecha: '+today()+
-  '\nMemoria: '+JSON.stringify(data.memory.map(x=>x.text))+'\nTareas pendientes: '+JSON.stringify(data.tasks.filter(x=>!x.done).map(x=>[x.text,x.project,x.date]))+'\nGastos recientes: '+JSON.stringify(data.expenses.slice(0,40).map(x=>[x.amount,x.text,x.date]));
+  '\nMemoria: '+JSON.stringify(data.memory.map(x=>x.text))+'\nProyectos: '+JSON.stringify(data.projects)+'\nTareas pendientes: '+JSON.stringify(data.tasks.filter(x=>!x.done).map(x=>[x.text,x.project,x.date]))+'\nGastos recientes: '+JSON.stringify(data.expenses.slice(0,40).map(x=>[x.amount,x.text,x.date]));
  const hist=data.chat.slice(-12);while(hist[0]?.role==='assistant')hist.shift();
  let raw;
  if(cfg.provider==='anthropic'){const r=await api('/messages',{model:cfg.model,max_tokens:1024,system,messages:hist});raw=r.content.map(c=>c.text||'').join('')}
@@ -111,13 +130,14 @@ function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)))
  $('#connect').onclick=async()=>{cfg.key=$('#key').value.trim();cfg.keys[cfg.provider]=cfg.key;try{const ids=(await api('/models')).data.map(x=>x.id.replace('models/','')).filter(i=>!/whisper|tts|guard|embed|image|audio|veo|imagen|dall|moderation|realtime|transcribe|sora|search|davinci|babbage|instruct|codex/i.test(i)).sort();cfg.model=ids.includes(cfg.model)?cfg.model:ids[0];models(ids);await save();alert('Conectado. Elija un modelo de chat de la lista.')}catch(e){alert(e.message)}};
  $('#export').onclick=()=>{const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'jarvis',version:1,data})],{type:'application/json'}));a.download='jarvis-copia-'+today()+'.json';a.click()};
  $('#import').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.app!=='jarvis'||!['tasks','memory','expenses','activity','chat'].every(k=>Array.isArray(j.data?.[k]))||!['tasks','memory','expenses'].every(k=>j.data[k].every(x=>x&&typeof x.text==='string'))||!j.data.expenses.every(x=>Number.isFinite(x.amount)&&typeof x.date==='string'))throw 0;
-  if(confirm('Se sustituirán los datos actuales. ¿Continuar?')){data=j.data;await save();location.reload()}}catch{alert('Ese archivo no es una copia válida.')}e.target.value=''};
+  if(confirm('Se sustituirán los datos actuales. ¿Continuar?')){data={...j.data,projects:(Array.isArray(j.data.projects)?j.data.projects:[]).filter(p=>p&&typeof p.name==='string')};await save();location.reload()}}catch{alert('Ese archivo no es una copia válida.')}e.target.value=''};
  const tick=()=>{const d=new Date();$('#clock').textContent=d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});$('#day').textContent=d.toLocaleDateString('es',{weekday:'short',day:'numeric',month:'short'})};tick();setInterval(tick,10000);
  document.querySelectorAll('#quick button').forEach(q=>q.onclick=()=>{if(q.dataset.q){prime();handle(q.dataset.q)}else{$('#text').value=q.dataset.f;$('#text').focus()}});
  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();$('#text').focus()}if(e.key==='Escape'){window.speechSynthesis?.cancel();state('idle')}});
  $('#text').placeholder='Escribe una orden o pregunta  (Ctrl + K)';
  voiceList();if(window.speechSynthesis)speechSynthesis.onvoiceschanged=voiceList;
  $('#voice').onchange=e=>{cfg.voice=e.target.value;save();say('A su servicio, señor.');data.chat.pop()};
+ $('#newp').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));Object.assign(project(v.name),v);e.target.reset();save()};
  state('idle');render();
  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 })();
