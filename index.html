@@ -16,10 +16,11 @@
 <section id="v-memoria"><form data-add="memory"><input name="text" placeholder="Algo que deba recordar" required><button>Guardar</button></form><ul id="memory"></ul></section>
 <section id="v-gastos"><form data-add="expenses"><input name="amount" type="number" step="0.01" min="0" placeholder="Importe en €" required><input name="text" placeholder="Concepto" required><button>Apuntar</button></form><p id="total"></p><ul id="expenses"></ul></section>
 <section id="v-ajustes">
-<h2>Inteligencia</h2><label>Servicio<select id="provider"><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select></label>
+<h2>Inteligencia</h2><label>Servicio<select id="provider"><option value="anthropic">Claude (API de pago)</option><option value="openai">ChatGPT / OpenAI (API de pago)</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select></label>
 <label>Tu clave (solo se guarda en este dispositivo)<input id="key" type="password" autocomplete="off"></label>
 <button id="connect">Guardar clave y cargar modelos</button><label>Modelo<select id="model"></select></label>
 <label class="row"><input id="speak" type="checkbox"> Responder en voz alta</label>
+<label>Voz<select id="voice"></select></label>
 <h2>Copia de seguridad</h2><button id="export">Exportar copia</button><label>Restaurar copia<input id="import" type="file" accept=".json,application/json"></label>
 <button id="clear">Borrar conversación</button><h2>Actividad</h2><ul id="activity"></ul></section>
 </main>
