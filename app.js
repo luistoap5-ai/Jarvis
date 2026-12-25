@@ -17,7 +17,7 @@ let talk=0;
 function chunks(t){const out=[];for(const p of t.replace(/https?:\S+/g,'').replace(/[*_#▸«»]/g,'').match(/[^.!?;\n]+[.!?;]*/g)||[]){const last=out[out.length-1];if(last&&(last+p).length<170)out[out.length-1]=last+p;else if(p.trim())out.push(...(p.match(/.{1,170}(?:\s|$)|.{1,170}/g)||[]))}return out}
 function voice(text){const y=window.speechSynthesis;if(!cfg.speak||!y)return state('idle');
  const id=++talk,parts=chunks(text),busy=y.speaking||y.pending;if(busy)y.cancel();
- const next=i=>{if(id!==talk)return;if(i>=parts.length)return state('idle');const u=new SpeechSynthesisUtterance(parts[i].trim()),v=pickVoice();if(v){u.voice=v;u.lang=v.lang}else u.lang='es-ES';u.rate=cfg.rate||1;u.pitch=1;u.onend=()=>next(i+1);u.onerror=()=>{if(id===talk)state('idle')};window.utter=u;state('speaking');y.speak(u)};
+ const next=i=>{if(id!==talk)return;if(i>=parts.length){state('idle');if(convo&&!wake)listen();return}const u=new SpeechSynthesisUtterance(parts[i].trim()),v=pickVoice();if(v){u.voice=v;u.lang=v.lang}else u.lang='es-ES';u.rate=cfg.rate||1;u.pitch=1;u.onend=()=>next(i+1);u.onerror=()=>{if(id===talk)state('idle')};window.utter=u;state('speaking');y.speak(u)};
  setTimeout(()=>next(0),busy?250:0)}
 function say(text){const p=bubble(text);data.chat.push({role:'assistant',content:text});
  voice(text);return p}
@@ -72,7 +72,8 @@ function panels(){
   const ul=el('ul','');x.open.forEach(t=>{const li=el('li','');li.append(el('span',t.text),el('button','Hecha',()=>{t.done=true;note('Completada: '+t.text);save()}));ul.append(li)});
   const f=el('form',''),inp=el('input','');inp.placeholder='Siguiente paso';inp.required=true;f.append(inp,el('button','Añadir paso'));
   f.onsubmit=e=>{e.preventDefault();add('tasks',{text:inp.value,project:p.name});save()};
-  c.append(ul,f,el('button','Eliminar proyecto',()=>{if(confirm('¿Eliminar «'+p.name+'»? Sus tareas se conservan sin proyecto.')){data.tasks.forEach(t=>{if(t.project&&key(t.project)===key(p.name))t.project=''});data.projects=data.projects.filter(y=>y!==p);save()}}));return c}));
+  const notes=el('textarea','');notes.value=p.notes||'';notes.placeholder='Notas del proyecto';notes.onchange=()=>{p.notes=notes.value;save()};
+  c.append(ul,f,notes,el('button','Planificar con IA',()=>{document.querySelector('[data-v=mando]').click();handle('Planifica el proyecto «'+p.name+'»: crea en ese proyecto entre 4 y 6 pasos concretos que no estén ya, en orden.')}),el('button','Enfocar 25 min',()=>{document.querySelector('[data-v=mando]').click();timer(25,p.name)}),el('button','Eliminar proyecto',()=>{if(confirm('¿Eliminar «'+p.name+'»? Sus tareas se conservan sin proyecto.')){data.tasks.forEach(t=>{if(t.project&&key(t.project)===key(p.name))t.project=''});data.projects=data.projects.filter(y=>y!==p);save()}}));return c}));
  if(!data.projects.length)$('#cards').append(el('p','Cree su primer proyecto y añada el siguiente paso.'));
  $('#proj').replaceChildren(...data.projects.slice(0,6).map(p=>{const li=el('li',''),x=stat(p);li.append(el('span',p.name),bar(x.pct));return li}));
  const d=data.tasks.filter(t=>t.done).length,pct=data.tasks.length?Math.round(d/data.tasks.length*100):0;
@@ -98,16 +99,26 @@ async function api(path,body){const c=new AbortController();setTimeout(()=>c.abo
   throw Error(why+' (error '+r.status+(d?': '+d.slice(0,200):'')+')')}
  return r.json()}
 
+let convo=false;
+function timer(min,label){const end=Date.now()+min*60000,id=setInterval(()=>{const r=Math.max(0,end-Date.now());$('#focus').textContent=label+' · '+Math.floor(r/60000)+':'+String(Math.floor(r/1000)%60).padStart(2,'0');if(!r){clearInterval(id);$('#focus').textContent='';say('Señor, ha terminado: '+label+'.')}},1000)}
+function run(kind,[a='',b='',c='']){
+ if(kind==='TAREA'&&a){const p=b?project(b).name:'';add('tasks',{text:a,project:p,date:/^\d{4}-\d\d-\d\d$/.test(c)?c:''});return 'Tarea: '+a}
+ if(kind==='PROYECTO'&&a){const p=project(a);if(b)p.goal=b;return 'Proyecto: '+p.name}
+ if(kind==='HECHA'){const t=data.tasks.find(x=>!x.done&&key(x.text)===key(a));if(t){t.done=true;note('Completada: '+t.text);return 'Completada: '+t.text}return 'No encontré la tarea «'+a+'»'}
+ if(kind==='RECORDAR'&&a){add('memory',{text:a});return 'Recordado: '+a}
+ if(kind==='TEMPORIZADOR'&&+a>0){timer(+a,b||'Temporizador');return 'Temporizador de '+a+' min'}
+ if(kind==='ABRIR'&&SITES[a.toLowerCase()]){web(SITES[a.toLowerCase()][0],a);return 'Web: '+a}}
 async function think(){
- const system='Eres JARVIS, asistente personal: elegante, preciso, con humor seco. Responde breve y en español. No tienes acceso a internet ni puedes afirmar que has hecho algo. Para proponer guardar algo, añade al final una línea por acción: [[TAREA: texto]] o [[MEMORIA: texto]]. El usuario la confirmará. Fecha: '+today()+
-  '\nMemoria: '+JSON.stringify(data.memory.map(x=>x.text))+'\nProyectos: '+JSON.stringify(data.projects)+'\nTareas pendientes: '+JSON.stringify(data.tasks.filter(x=>!x.done).map(x=>[x.text,x.project,x.date]))+'\nGastos recientes: '+JSON.stringify(data.expenses.slice(0,40).map(x=>[x.amount,x.text,x.date]));
- const hist=data.chat.slice(-12);while(hist[0]?.role==='assistant')hist.shift();
- let raw;
- if(cfg.provider==='anthropic'){const r=await api('/messages',{model:cfg.model,max_tokens:1024,system,messages:hist});raw=r.content.map(c=>c.text||'').join('')}
- else{const r=await api('/chat/completions',{model:cfg.model,messages:[{role:'system',content:system},...hist]});raw=r.choices[0].message.content||''}
- const acts=[...raw.matchAll(/\[\[(TAREA|MEMORIA):\s*(.+?)\]\]/g)];
- const p=say(raw.replace(/\[\[.*?\]\]/g,'').trim()||'Propongo lo siguiente.');
- for(const [,kind,text] of acts){const b=el('button','Guardar '+kind.toLowerCase()+': '+text,()=>{add(kind==='TAREA'?'tasks':'memory',{text});b.disabled=true;save()});p.append(document.createElement('br'),b)}}
+ const system='Eres JARVIS, el asistente personal del usuario, centrado en sacar adelante sus proyectos: elegante, preciso, proactivo, con humor seco. Trátale de señor. Responde en español, breve, en frases naturales para leer en voz alta, sin markdown. Termina con el siguiente paso útil cuando tenga sentido. Para actuar, escribe al final una línea por acción, y solo si el usuario lo ha pedido: [[TAREA|texto|proyecto|AAAA-MM-DD]] [[PROYECTO|nombre|objetivo]] [[HECHA|texto exacto de la tarea]] [[RECORDAR|dato]] [[TEMPORIZADOR|minutos|motivo]] [[ABRIR|youtube o gmail o calendario o spotify]]. No puedes borrar nada ni hacer otras acciones. Fecha: '+today()+'\nMemoria: '+JSON.stringify(data.memory.map(x=>x.text))+'\nProyectos: '+JSON.stringify(data.projects)+'\nTareas pendientes: '+JSON.stringify(data.tasks.filter(x=>!x.done).map(x=>[x.text,x.project,x.date]));
+ const hist=data.chat.slice(-16);while(hist[0]?.role==='assistant')hist.shift();
+ const ant=cfg.provider==='anthropic';
+ const r=await api(ant?'/messages':'/chat/completions',ant?{model:cfg.model,max_tokens:1500,system,messages:hist}:{model:cfg.model,messages:[{role:'system',content:system},...hist]});
+ const raw=(ant?r.content.map(c=>c.text||'').join(''):r.choices[0].message.content||'').replace(/<think>[\s\S]*?<\/think>/g,'');
+ const before=JSON.stringify({t:data.tasks,p:data.projects,m:data.memory});
+ const p=say(raw.replace(/\[\[[\s\S]*?\]\]/g,'').trim()||'Hecho, señor.');
+ const done=[...raw.matchAll(/\[\[(\w+)\|([^\]]*)\]\]/g)].map(m=>run(m[1],m[2].split('|').map(x=>x.trim()))).filter(Boolean);
+ if(done.length){const box=el('div','▸ '+done.join(' · '));box.className='op';
+  if(before!==JSON.stringify({t:data.tasks,p:data.projects,m:data.memory}))box.append(el('button','Deshacer',()=>{const o=JSON.parse(before);data.tasks=o.t;data.projects=o.p;data.memory=o.m;box.textContent='Cambios deshechos';save()}));p.append(box)}}
 
 const SITES={youtube:['https://www.youtube.com','https://www.youtube.com/results?search_query='],google:['https://www.google.com','https://www.google.com/search?q='],spotify:['https://open.spotify.com','https://open.spotify.com/search/'],gmail:['https://mail.google.com'],correo:['https://outlook.live.com/mail/'],outlook:['https://outlook.live.com/mail/'],whatsapp:['https://web.whatsapp.com'],calendario:['https://calendar.google.com'],github:['https://github.com'],twitch:['https://www.twitch.tv'],soundcloud:['https://soundcloud.com','https://soundcloud.com/search?q=']};
 function web(url,name){const w=window.open(url,'_blank');if(w){w.opener=null;say('Abriendo '+name+', señor.')}else{const a=el('a','Abrir '+name);a.href=url;a.target='_blank';a.rel='noopener';say('Edge ha bloqueado la pestaña. Permita las ventanas emergentes para esta página o pulse el enlace.').append(document.createElement('br'),a)}}
@@ -117,7 +128,7 @@ function command(t){t=t.toLowerCase().replace(/^[¿¡\s]+|[?!.\s]+$/g,'').replac
   if(view){view.click();say('Mostrando '+n+'.');return true}
   if(SITES[n]){web(SITES[n][0],n);return true}
   if(/^[\w-]+(\.[\w-]+)+$/.test(n)){web('https://'+n,n);return true}}
- if(m=t.match(/^(?:pon |crea |inicia )?(?:un )?temporizador (?:de )?(\d+) minutos?$/)){setTimeout(()=>say('Señor, han pasado '+m[1]+' minutos.'),m[1]*60000);say('Temporizador en marcha. Deje la pestaña abierta.');return true}
+ if(m=t.match(/^(?:pon |crea |inicia )?(?:un )?temporizador (?:de )?(\d+) minutos?$/)){timer(+m[1],'Temporizador');say('Temporizador en marcha. Deje la pestaña abierta.');return true}
  return false}
 let wake=false,rec=null;
 function watch(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!wake||rec||!R)return;
@@ -139,7 +150,7 @@ async function handle(t){t=t.trim();if(!t)return;bubble(t,true);data.chat.push({
 function listen(){if(wake)return bubble('Ya le escucho: empiece con «Jarvis».');const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  const fallback=()=>{state('idle');bubble('La voz no está disponible aquí. Use el micrófono del teclado.');$('#text').focus()};
  if(!R)return fallback();talk++;window.speechSynthesis?.cancel();const r=new R();r.lang='es-ES';state('listening');
- r.onresult=e=>handle(e.results[0][0].transcript);r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')state('idle');else fallback()};r.onend=()=>{if(document.body.dataset.s==='listening')state('idle')};try{r.start()}catch{fallback()}}
+ r.onresult=e=>handle(e.results[0][0].transcript);r.onerror=e=>{convo=false;$('#convo').textContent='Conversación';if(e.error==='no-speech'||e.error==='aborted')state('idle');else fallback()};r.onend=()=>{if(document.body.dataset.s==='listening')state('idle')};try{r.start()}catch{fallback()}}
 function prime(){const y=window.speechSynthesis;if(cfg.speak&&y&&!y.speaking)y.speak(new SpeechSynthesisUtterance(' '))}
 
 async function test(){const m=[{role:'user',content:'Responde solo: OK'}];
@@ -171,6 +182,7 @@ function models(ids){$('#model').replaceChildren(...ids.map(i=>new Option(i,i)))
  $('#newp').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));Object.assign(project(v.name),v);e.target.reset();save()};
  $('#rate').value=cfg.rate||1;$('#rate').onchange=e=>{cfg.rate=+e.target.value;save()};$('#test').onclick=()=>voice('A su servicio, señor. He revisado sus proyectos. ¿Por cuál empezamos?');
  $('#wake').onclick=()=>{if(!(window.SpeechRecognition||window.webkitSpeechRecognition))return bubble('Este navegador no permite escuchar. Use Edge.');wake=!wake;$('#wake').textContent=wake?'Desactivar «Jarvis»':'Activar «Jarvis»';if(wake){prime();watch()}else rec?.stop()};
+ $('#convo').onclick=()=>{if(!cfg.speak)return bubble('Active «Responder en voz alta» en Ajustes.');convo=!convo;$('#convo').textContent=convo?'Terminar conversación':'Conversación';prime();if(convo)listen();else{talk++;window.speechSynthesis?.cancel();state('idle')}};
  state('idle');render();
  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 })();

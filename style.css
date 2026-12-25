@@ -98,3 +98,7 @@ progress{width:100%;height:6px;appearance:none;border:0;background:#5fe0ff22}pro
 #proj li{display:block}#cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}#cards form{margin:10px 0}
 details{margin-top:20px}summary{cursor:pointer;margin-bottom:10px}
 @media(min-width:900px){#v-proyectos{max-width:1200px!important}}
+
+textarea{width:100%;min-height:70px;font:inherit;color:var(--tx);background:#5fe0ff0a;border:1px solid var(--line);border-radius:4px;padding:8px;margin-bottom:8px}
+#cards button{margin:0 6px 6px 0}#focus{text-align:center;color:var(--gold);font-size:1.4rem;font-variant-numeric:tabular-nums}
+#log .op{color:var(--gold);font-size:.85rem;margin-top:8px}#log .op button{display:block}
